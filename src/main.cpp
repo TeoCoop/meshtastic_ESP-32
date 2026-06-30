@@ -863,10 +863,8 @@ void setup()
 #endif
 #endif
 
-    // Initialize the screen first so we can show the logo while we start up everything else.
-#if HAS_SCREEN
+    // Always create a Screen object — it's a no-op stub when HAS_SCREEN=0
     screen = new graphics::Screen(screen_found, screen_model, screen_geometry);
-#endif
     // setup TZ prior to time actions.
 #if !MESHTASTIC_EXCLUDE_TZ
     LOG_DEBUG("Use compiled/slipstreamed %s", slipstreamTZString); // important, removing this clobbers our magic string

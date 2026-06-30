@@ -9,7 +9,9 @@
 #include "RadioLibInterface.h"
 #include "buzz.h"
 #include "main.h"
+#if !MESHTASTIC_EXCLUDE_EXTERNALNOTIFICATION
 #include "modules/ExternalNotificationModule.h"
+#endif
 #include "power.h"
 #include "sleep.h"
 #ifdef ARCH_PORTDUINO
@@ -187,10 +189,12 @@ int32_t ButtonThread::runOnce()
         case BUTTON_EVENT_PRESSED: {
             LOG_BUTTON("press!");
             // If a nag notification is running, stop it and prevent other actions
+#if !MESHTASTIC_EXCLUDE_EXTERNALNOTIFICATION
             if (moduleConfig.external_notification.enabled && (externalNotificationModule->nagCycleCutoff != UINT32_MAX)) {
                 externalNotificationModule->stopNow();
                 break;
             }
+#endif
 #ifdef ELECROW_ThinkNode_M1
             sendAdHocPosition();
             break;
@@ -203,10 +207,12 @@ int32_t ButtonThread::runOnce()
             LOG_BUTTON("AltPress!");
 #ifdef ELECROW_ThinkNode_M1
             // If a nag notification is running, stop it and prevent other actions
+#if !MESHTASTIC_EXCLUDE_EXTERNALNOTIFICATION
             if (moduleConfig.external_notification.enabled && (externalNotificationModule->nagCycleCutoff != UINT32_MAX)) {
                 externalNotificationModule->stopNow();
                 break;
             }
+#endif
             switchPage();
             break;
 #endif
