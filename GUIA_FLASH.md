@@ -1,13 +1,34 @@
-# Guía: Flash y prueba de Meshtastic en ESP32-WROOM-32D + LX1278
+# Flashing Guide: Meshtastic on ESP32-WROOM-32D + LX1278
 
-## Prerequisitos
+This guide walks you through building, flashing, and testing this custom
+Meshtastic port on a generic **ESP32-WROOM-32D** board paired with an
+**LX1278 LoRa module** (a common SX1278 clone). No display and no GPS are
+required — this build targets a minimal, headless node configured entirely
+from the Meshtastic mobile app over Bluetooth.
 
-- ESP32-WROOM-32D conectado al LX1278 según el cableado de abajo
-- ESP32 conectado a la PC por USB
-- PlatformIO instalado (`~/.platformio/penv/bin/pio`)
-- App **Meshtastic** instalada en el celular (Android o iOS)
+This repository is based on **Meshtastic firmware v2.7.26** (see
+`APP_VERSION` in [`platformio.ini`](platformio.ini)). Make sure the
+Meshtastic mobile app you pair with is a reasonably recent release —
+large version gaps between firmware and app can cause connection or
+protocol issues.
 
-## Cableado (recordatorio)
+## Hardware
+
+| Component | Notes |
+|-----------|-------|
+| ESP32-WROOM-32D dev board | Any generic board exposing the pins below |
+| LX1278 LoRa module | SX1278-based; 433/868/915 MHz variants depending on region |
+| USB cable | Must support data, not charge-only |
+| Antenna | **Always attach the antenna before powering the LX1278** — transmitting without one can damage the module |
+
+## Prerequisites
+
+- ESP32-WROOM-32D wired to the LX1278 as described below
+- ESP32 connected to your PC via USB
+- [PlatformIO Core](https://platformio.org/install/cli) installed (this guide assumes `~/.platformio/penv/bin/pio`)
+- **Meshtastic** app installed on your phone ([Android](https://play.google.com/store/apps/details?id=com.geeksville.mesh) / [iOS](https://apps.apple.com/us/app/meshtastic/id1586432531))
+
+## Wiring
 
 | ESP32 Pin | LX1278 Pin |
 |-----------|------------|
@@ -15,36 +36,44 @@
 | GPIO19    | MISO       |
 | GPIO27    | MOSI       |
 | GPIO18    | NSS / CS   |
-| GPIO14    | RST        |
+| GPIO14    | RESET      |
 | GPIO26    | DIO0       |
 | **3.3V**  | VCC        |
 | GND       | GND        |
 
-> DIO1, DIO2, DIO3, DIO4, DIO5 del LX1278 quedan sin conectar.
+> DIO1–DIO5 on the LX1278 are not used by this build and can stay unconnected.
+>
+> The LX1278 is a **3.3V-only** module — powering it from the ESP32's 5V pin
+> will damage it.
+
+These pin assignments live in [`firmware/custom_esp32/variant.h`](firmware/custom_esp32/variant.h),
+which builds on Meshtastic's generic `DIY_V1` hardware profile with the
+screen and GPS features disabled.
 
 ---
 
-## Paso 1 — Compilar el firmware
+## Step 1 — Build the firmware
 
-Desde la raíz del repositorio:
+From the repository root:
 
 ```bash
 cd ~/all-teo/meshtastic_ESP-32
 ~/.platformio/penv/bin/pio run -e custom_esp32_noscreen
 ```
 
-Si todo está bien, al final aparece:
+A successful build ends with:
+
 ```
 [SUCCESS] Took X.XX seconds
 ```
 
-Si hay errores de librería (RadioLib, nanopb, etc.), ver sección **Troubleshooting** al final.
+If you hit library errors (RadioLib, nanopb, etc.), see **Troubleshooting** below.
 
 ---
 
-## Paso 2 — Borrar la flash del ESP32
+## Step 2 — Erase the flash
 
-Recomendado antes del primer flash para evitar datos basura de firmwares anteriores:
+Recommended before the first flash, to clear out any leftover firmware/config:
 
 ```bash
 ~/.platformio/penv/bin/pio run -e custom_esp32_noscreen --target erase
@@ -52,115 +81,121 @@ Recomendado antes del primer flash para evitar datos basura de firmwares anterio
 
 ---
 
-## Paso 3 — Flashear el firmware
+## Step 3 — Flash the firmware
 
 ```bash
 ~/.platformio/penv/bin/pio run -e custom_esp32_noscreen --target upload
 ```
 
-Si el puerto no se detecta automáticamente, identificá el puerto y agregalo:
+If the port isn't auto-detected, find it and pass it explicitly:
 
 ```bash
-# Ver qué puerto es el ESP32
+# List candidate serial ports
 ls /dev/ttyUSB* /dev/ttyACM*
 
-# Flashear con puerto explícito
+# Flash with an explicit port
 ~/.platformio/penv/bin/pio run -e custom_esp32_noscreen --target upload --upload-port /dev/ttyUSB0
 ```
 
 ---
 
-## Paso 4 — Verificar el boot por serial
+## Step 4 — Check the boot log over serial
 
-Abrí el monitor serial para ver que el ESP32 arranca correctamente:
+Open the serial monitor to confirm the board boots correctly:
 
 ```bash
 ~/.platformio/penv/bin/pio device monitor -b 115200
 ```
 
-Deberías ver algo así en los primeros segundos:
+You should see something like this within the first few seconds:
 
 ```
 //\ E S H T /\ S T / C
-INFO  | Meshtastic firmware version 2.5.0.0
+INFO  | Meshtastic firmware version 2.7.26.0
 INFO  | S:B:...
 INFO  | No I2C devices found
 INFO  | SPI.begin(SCK=5, MISO=19, MOSI=27, NSS=18)
-INFO  | RF95 init success          ← esto confirma que el LX1278 fue detectado
+INFO  | RF95 init success          ← confirms the LX1278 was detected
 INFO  | LoRA bitrate = X bytes / sec
 ```
 
-> Si ves `No RF95 radio` en lugar de `RF95 init success`, revisá el cableado SPI y el pin RST/DIO0.
+> If you see `No RF95 radio` instead of `RF95 init success`, double-check
+> the SPI wiring and the RESET/DIO0 pins.
 
-Salís del monitor con `Ctrl+C`.
-
----
-
-## Paso 5 — Configurar desde la app Meshtastic
-
-1. Activá Bluetooth en tu celular
-2. Abrí la app Meshtastic
-3. Tocá el `+` para agregar dispositivo → debería aparecer `Meshtastic_XXXX`
-4. Conectate
-
-### Configuración mínima recomendada
-
-Una vez conectado, entrá a **Configuración → Radio → LoRa**:
-
-| Campo   | Valor          |
-|---------|----------------|
-| Región  | **ANZ** (915 MHz, válido para Argentina) |
-| Preset  | Long Fast (buena distancia, velocidad moderada) |
-
-Guardá y el dispositivo se reinicia automáticamente.
+Exit the monitor with `Ctrl+C`.
 
 ---
 
-## Paso 6 — Verificar que el radio está transmitiendo
+## Step 5 — Pair with the Meshtastic app
 
-### Opción A — Con un solo dispositivo
-En la app, andá a **Configuración → Radio → LoRa → Send Test Packet**.
-En el monitor serial deberías ver `TX` seguido de `TX done`.
+1. Enable Bluetooth on your phone.
+2. Open the Meshtastic app.
+3. Tap `+` to add a device — you should see `Meshtastic_XXXX` appear.
+4. Connect to it.
 
-### Opción B — Con dos dispositivos
-Si tenés un segundo nodo Meshtastic cerca (puede ser otro ESP32 o cualquier hardware compatible), la app muestra los nodos detectados en la pantalla principal.
+### Recommended minimal configuration
 
-### Opción C — Monitor serial
+Once connected, go to **Settings → Radio → LoRa**:
+
+| Field   | Value |
+|---------|-------|
+| Region  | Match your local regulations (e.g. **US**, **EU_868**, **ANZ**) |
+| Preset  | Long Fast (good range, moderate speed — a safe default) |
+
+Save; the device will reboot automatically to apply the settings.
+
+> Picking the wrong region can put the LX1278 outside its legal/certified
+> frequency band. Set this to whatever ISM band applies in your country
+> before transmitting.
+
+---
+
+## Step 6 — Verify the radio is transmitting
+
+### Option A — Single device
+In the app, go to **Settings → Radio → LoRa → Send Test Packet**.
+The serial monitor should show `TX` followed by `TX done`.
+
+### Option B — Two devices
+With a second Meshtastic node nearby (another ESP32 build or any
+compatible hardware), the app's main screen will list detected nodes.
+
+### Option C — Serial monitor
 ```bash
 ~/.platformio/penv/bin/pio device monitor -b 115200
 ```
-Cualquier transmisión o recepción aparece en el log.
+Any transmission or reception is logged here in real time.
 
 ---
 
 ## Troubleshooting
 
-### El ESP32 no aparece como puerto USB
-- En Linux puede que falte permisos: `sudo usermod -a -G dialout $USER` (requiere logout)
-- Revisá que el cable USB soporte datos (no solo carga)
+### ESP32 doesn't show up as a USB serial port
+- On Linux you may need dialout permissions: `sudo usermod -a -G dialout $USER` (log out/in to apply)
+- Make sure the USB cable supports data, not just charging
 
-### Error de compilación: `RadioLib` no encontrado o versión incorrecta
-Editá `platformio.ini` y cambiá la línea de RadioLib por la versión de Meshtastic:
+### Build error: `RadioLib` not found or wrong version
+Edit `platformio.ini` and point RadioLib at Meshtastic's fork:
 ```ini
 https://github.com/meshtastic/RadioLib/archive/refs/heads/meshtastic.zip
 ```
 
-### Error de compilación: `pb.h` no encontrado
-Cambiá en `platformio.ini`:
+### Build error: `pb.h` not found
+In `platformio.ini`, replace:
 ```ini
 nanopb/Nanopb @ ~0.4.8
 ```
-por:
+with:
 ```ini
 https://github.com/nanopb/nanopb/archive/0.4.8.zip
 ```
 
-### `No RF95 radio` en el log de boot
-1. Verificar cableado — sobre todo NSS (GPIO18) y SCK (GPIO5)
-2. Verificar que el LX1278 está alimentado con **3.3V** (no 5V)
-3. Verificar que la antena está conectada al LX1278 antes de transmitir
+### `No RF95 radio` in the boot log
+1. Re-check the SPI wiring, especially NSS (GPIO18) and SCK (GPIO5)
+2. Confirm the LX1278 is powered from **3.3V**, not 5V
+3. Make sure an antenna is attached to the LX1278 before transmitting
 
-### El dispositivo no aparece por Bluetooth
-- Esperá 10-15 segundos después del boot
-- Si no aparece, reiniciá el ESP32 (botón EN o cortar y reponer alimentación)
-- La app a veces necesita que "olvides" el dispositivo anterior si ya hubo un emparejamiento fallido
+### Device doesn't show up over Bluetooth
+- Wait 10–15 seconds after boot
+- If it still doesn't appear, power-cycle the ESP32 (EN button or unplug/replug)
+- If a previous pairing failed, "forget" the device in your phone's Bluetooth settings and in the app before retrying
